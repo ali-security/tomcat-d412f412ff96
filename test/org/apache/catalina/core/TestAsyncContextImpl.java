@@ -3255,8 +3255,37 @@ public class TestAsyncContextImpl extends TomcatBaseTest {
     }
 
 
+    /*
+     * The encoded solidus are passed through so test%2fx is a single path segment. The dot segments return to the
+     * context path after it.
+     */
+    @Test
+    public void testAsyncDispatchEncodedSolidusPassThrough() throws Exception {
+        doTestAsyncDispatchPath("/test/../test%2fx/../test/dotseg/foo", "/foo|/foo", "passthrough");
+    }
+
+
+    /*
+     * Path parameters are removed before the request URI is decoded so an encoded solidus within one is not a
+     * separator. The path used for the dispatch is the path that follows the path parameters.
+     */
+    @Test
+    public void testAsyncDispatchEncodedSeparatorInPathParameter() throws Exception {
+        doTestAsyncDispatchPath("/test;v=%2fignored/dotseg/foo", "/foo|/foo", "decode");
+    }
+
+
     private void doTestAsyncDispatchPath(String path, String expected) throws Exception {
+        doTestAsyncDispatchPath(path, expected, null);
+    }
+
+
+    private void doTestAsyncDispatchPath(String path, String expected, String encodedSolidusHandling)
+            throws Exception {
         Tomcat tomcat = getTomcatInstance();
+        if (encodedSolidusHandling != null) {
+            tomcat.getConnector().setEncodedSolidusHandling(encodedSolidusHandling);
+        }
         Context context = tomcat.addContext("/test", null);
         // Disable class path scanning - it slows the tests down by almost an order of magnitude
         ((StandardJarScanner) context.getJarScanner()).setScanClassPath(false);

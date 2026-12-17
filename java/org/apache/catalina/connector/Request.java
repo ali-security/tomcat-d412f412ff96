@@ -2265,7 +2265,7 @@ public class Request implements HttpServletRequest {
             String candidate = pos == -1 ? uri : uri.substring(0, pos);
             candidate = removePathParameters(candidate);
             try {
-                candidate = UDecoder.URLDecode(candidate, connector.getURICharset());
+                candidate = decodeUri(candidate);
                 candidate = org.apache.tomcat.util.http.RequestUtil.normalize(candidate);
             } catch (IllegalArgumentException iae) {
                 // Invalid encoding. This candidate can't match.
@@ -2303,7 +2303,7 @@ public class Request implements HttpServletRequest {
     private boolean isRemainderWithinContext(String remainder) {
         String path = removePathParameters(remainder);
         try {
-            path = UDecoder.URLDecode(path, connector.getURICharset());
+            path = decodeUri(path);
         } catch (IllegalArgumentException iae) {
             /*
              * Invalid encoding. A request with such a URI would have been rejected before it was processed. Don't
@@ -2312,6 +2312,48 @@ public class Request implements HttpServletRequest {
             return true;
         }
         return org.apache.tomcat.util.http.RequestUtil.normalize(path) != null;
+    }
+
+
+    /**
+     * Decode (part of) the request URI the same way the connector does. An encoded solidus is only decoded if the
+     * connector is configured to decode it. If the connector passes it through it is left encoded and if the connector
+     * rejects it an {@link IllegalArgumentException} is thrown.
+     */
+    private String decodeUri(String input) {
+        EncodedSolidusHandling encodedSolidusHandling = connector.getEncodedSolidusHandlingInternal();
+        if (encodedSolidusHandling == EncodedSolidusHandling.DECODE) {
+            return UDecoder.URLDecode(input, connector.getURICharset());
+        }
+        StringBuilder result = null;
+        int start = 0;
+        int len = input.length();
+        int pos = 0;
+        while (pos < len) {
+            if (input.charAt(pos) == '%') {
+                if (pos + 2 < len && input.charAt(pos + 1) == '2' &&
+                        (input.charAt(pos + 2) == 'f' || input.charAt(pos + 2) == 'F')) {
+                    if (encodedSolidusHandling == EncodedSolidusHandling.REJECT) {
+                        throw new IllegalArgumentException();
+                    }
+                    // Pass through - leave the encoded solidus as is
+                    if (result == null) {
+                        result = new StringBuilder(len);
+                    }
+                    result.append(UDecoder.URLDecode(input.substring(start, pos), connector.getURICharset()));
+                    result.append(input, pos, pos + 3);
+                    start = pos + 3;
+                }
+                pos += 3;
+            } else {
+                pos++;
+            }
+        }
+        if (result == null) {
+            return UDecoder.URLDecode(input, connector.getURICharset());
+        }
+        result.append(UDecoder.URLDecode(input.substring(start), connector.getURICharset()));
+        return result.toString();
     }
 
 

@@ -361,7 +361,7 @@ public class TestWebdavServlet extends TomcatBaseTest {
         tomcat.start();
 
         java.lang.reflect.Method copyResource = WebdavServlet.class.getDeclaredMethod(
-                "copyResource", java.util.Hashtable.class, String.class, String.class);
+                "copyResource", java.util.Map.class, String.class, String.class);
         copyResource.setAccessible(true);
 
         java.util.Hashtable<String,Integer> errorList = new java.util.Hashtable<>();

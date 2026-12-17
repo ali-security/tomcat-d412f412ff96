@@ -174,9 +174,62 @@ public class TestRequestGetContextPath {
     @Test
     public void testGetContextPathEncodedEncodedSeparatorInPathParameter() {
         doTestGetContextPathEncoded("/test", "/test;v=%5cignored/target", "/test;v=%5cignored");
-        doTestGetContextPathEncoded("/test", "/test;v=%2fignored/target", "/test;v=%2fignored");
-        doTestGetContextPathEncoded("/test", "/test;a=%2f;b=%5c/target", "/test;a=%2f;b=%5c");
-        doTestGetContextPathEncoded("/a/b", "/a;x=%2f/b;y=%5c/c", "/a;x=%2f/b;y=%5c");
+        doTestGetContextPathEncoded("/test", "/test;v=%2fignored/target", "/test;v=%2fignored", "decode");
+        doTestGetContextPathEncoded("/test", "/test;a=%2f;b=%5c/target", "/test;a=%2f;b=%5c", "decode");
+        doTestGetContextPathEncoded("/a/b", "/a;x=%2f/b;y=%5c/c", "/a;x=%2f/b;y=%5c", "decode");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSeparatorInPathParameterAfterContext() {
+        doTestGetContextPathEncoded("/test", "/test/target;v=%2fx", "/test", "decode");
+        doTestGetContextPathEncoded("/test", "/test/..;v=%2f/test/target", "/test/..;v=%2f/test", "decode");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSolidusPassThrough() {
+        doTestGetContextPathEncoded("/test", "/test/a%2f..%2f..%2ftest/target", "/test", "passthrough");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSolidusDecode() {
+        // The encoded solidus are separators so the remainder does leave the context
+        doTestGetContextPathEncoded("/test", "/test/a%2f..%2f..%2ftest/target", "/test/a%2f..%2f..%2ftest", "decode");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSolidusReject() {
+        // Such requests are rejected before this method would be called. It must not fail.
+        doTestGetContextPathEncoded("/test", "/test/a%2f..%2f..%2ftest/target", "/test", "reject");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSolidusPassThroughCandidates() {
+        doTestGetContextPathEncoded("/test", "/test/../test%2fx/../test/target", "/test/../test%2fx/../test",
+                "passthrough");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedEncodedSolidusDecodeCandidates() {
+        // test%2fx is test/x so /test/../test%2fx/.. does return to /test
+        doTestGetContextPathEncoded("/test", "/test/../test%2fx/../test/target", "/test/../test", "decode");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedContextPathEndsAtEncodedSolidus() {
+        doTestGetContextPathEncoded("/test", "/test%2fx/target", "/test", "decode");
+    }
+
+
+    @Test
+    public void testGetContextPathEncodedContextPathContainsEncodedSolidus() {
+        doTestGetContextPathEncoded("/a/b", "/a%2fb/target", "/a%2fb", "decode");
     }
 
 
@@ -211,6 +264,20 @@ public class TestRequestGetContextPath {
 
     private static void doTestGetContextPathEncoded(String canonicalContextPath, final String requestUri,
             String expected) {
+        doTestGetContextPathEncoded(canonicalContextPath, requestUri, expected, new Connector());
+    }
+
+
+    private static void doTestGetContextPathEncoded(String canonicalContextPath, final String requestUri,
+            String expected, String encodedSolidusHandling) {
+        Connector connector = new Connector();
+        connector.setEncodedSolidusHandling(encodedSolidusHandling);
+        doTestGetContextPathEncoded(canonicalContextPath, requestUri, expected, connector);
+    }
+
+
+    private static void doTestGetContextPathEncoded(String canonicalContextPath, final String requestUri,
+            String expected, Connector connector) {
         final ServletContext servletContext = EasyMock.createMock(ServletContext.class);
         EasyMock.expect(servletContext.getContextPath()).andStubReturn(canonicalContextPath);
         final Context context = EasyMock.createMock(Context.class);
@@ -234,7 +301,7 @@ public class TestRequestGetContextPath {
                 return requestUri;
             }
         };
-        request.setConnector(new Connector());
+        request.setConnector(connector);
 
         int slashCount = 0;
         for (int i = 0; i < canonicalContextPath.length(); i++) {
